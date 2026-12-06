@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Naf\Support;
 
+use Naf\Exceptions\InvalidParameterException;
 use Psr\Http\Message\ServerRequestInterface;
 use stdClass;
 
@@ -46,6 +47,70 @@ class RequestParameter
     public function body(?string $key = null, mixed $default = null): mixed
     {
         return $key === null ? $this->body : self::lookup($this->body, $key, $default);
+    }
+
+    public function queryString(string $key, string $default = ''): string
+    {
+        return self::asString($this->query($key, $default));
+    }
+
+    public function queryInt(string $key, int $default = 0): int
+    {
+        return self::asInt($this->query($key, $default));
+    }
+
+    public function queryBool(string $key, bool $default = false): bool
+    {
+        return self::asBool($this->query($key, $default));
+    }
+
+    public function bodyString(string $key, string $default = ''): string
+    {
+        return self::asString($this->body($key, $default));
+    }
+
+    public function bodyInt(string $key, int $default = 0): int
+    {
+        return self::asInt($this->body($key, $default));
+    }
+
+    public function bodyBool(string $key, bool $default = false): bool
+    {
+        return self::asBool($this->body($key, $default));
+    }
+
+    private static function asString(mixed $value): string
+    {
+        return is_string($value) ? $value : throw new InvalidParameterException();
+    }
+
+    private static function asInt(mixed $value): int
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+        if (!is_string($value) || !preg_match('/\A[+-]?[0-9]+\z/', $value)) {
+            throw new InvalidParameterException();
+        }
+
+        // Normalize leading zeros before checking the platform integer range.
+        $digits = ltrim($value, '+-0');
+        if ($digits === '') {
+            return 0;
+        }
+        $decimal = $value[0] === '-' ? '-' . $digits : $digits;
+        $number  = (int) $decimal;
+
+        return (string) $number === $decimal ? $number : throw new InvalidParameterException();
+    }
+
+    private static function asBool(mixed $value): bool
+    {
+        return match (is_string($value) ? strtolower($value) : $value) {
+            true, 1, '1', 'true', 'yes', 'on' => true,
+            false, 0, '0', 'false', 'no', 'off' => false,
+            default => throw new InvalidParameterException(),
+        };
     }
 
     protected function parse(ServerRequestInterface $request): array

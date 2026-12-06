@@ -157,6 +157,9 @@ Both return the entire source without a key. All three lookups prefer literal ke
 dotted paths and preserve explicit nulls. `has($key)` checks the same combined keys as
 `get()` and returns true even for null. Validate the resulting types in the host.
 
+Typed request reads (`queryString/Int/Bool` and `bodyString/Int/Bool`) default only on missing
+keys. Invalid values raise `InvalidParameterException` (HTTP 400). Keep raw reads unchanged.
+
 ## Verify a change
 
 ```sh
