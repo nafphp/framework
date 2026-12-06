@@ -154,7 +154,8 @@ Inspect payloads and call sites before using an event as an extension point.
 For request parameters, keep the original combined lookup in `param()->get()` and
 `param()->all()`. Use `query()` for URL values and `body()` for parsed form or JSON values.
 Both return the entire source without a key. All three lookups prefer literal keys over
-dotted paths and preserve explicit nulls. Validate the resulting types in the host.
+dotted paths and preserve explicit nulls. `has($key)` checks the same combined keys as
+`get()` and returns true even for null. Validate the resulting types in the host.
 
 ## Verify a change
 

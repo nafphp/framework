@@ -28,6 +28,8 @@ final class RequestParameterTest extends TestCase
         self::assertNull($input->query('filter.team'));
         self::assertSame('form', $input->get('id'));
         self::assertNull($input->get('filter.name'));
+        self::assertFalse($input->has('filter.name'));
+        self::assertTrue($input->has('filter.team'));
         self::assertSame(['id' => 'form', 'filter' => ['team' => 'Support'], 'first', 'second'], $input->all());
     }
 
@@ -44,6 +46,21 @@ final class RequestParameterTest extends TestCase
             self::assertNull($input->$method('a.c', 'fallback'));
             self::assertSame(false, $input->$method('a.b.c', false));
         }
+    }
+
+    public function testHasDistinguishesMissingKeysFromNullAndFalsyValues(): void
+    {
+        $input = new RequestParameter((new ServerRequest('GET', '/'))->withQueryParams([
+            'literal.key' => null,
+            'nested' => ['null' => null, 'flag' => false, 'zero' => 0, 'empty' => ''],
+        ]));
+
+        foreach (['literal.key', 'nested', 'nested.null', 'nested.flag', 'nested.zero', 'nested.empty'] as $key) {
+            self::assertTrue($input->has($key), $key);
+        }
+        self::assertFalse($input->has('literal'));
+        self::assertFalse($input->has('nested.missing'));
+        self::assertFalse($input->has('nested.null.child'));
     }
 
     public function testJsonIsTheBodyFallbackAndNeverReadsMissingFieldsFromTheUrl(): void

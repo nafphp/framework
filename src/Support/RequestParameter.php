@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Naf\Support;
 
 use Psr\Http\Message\ServerRequestInterface;
+use stdClass;
 
 class RequestParameter
 {
@@ -20,6 +21,14 @@ class RequestParameter
     public function get(string $key, mixed $default = null): mixed
     {
         return self::lookup($this->data, $key, $default);
+    }
+
+    /** Check the combined input, including keys whose value is null. */
+    public function has(string $key): bool
+    {
+        $missing = new stdClass();
+
+        return self::lookup($this->data, $key, $missing) !== $missing;
     }
 
     public function all(): array
