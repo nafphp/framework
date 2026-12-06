@@ -151,6 +151,11 @@ on its own, logs a failure with event and listener and keeps going. Use it only 
 about work that already happened, never for guards: it would swallow an `abort()`.
 Inspect payloads and call sites before using an event as an extension point.
 
+For request parameters, keep the original combined lookup in `param()->get()` and
+`param()->all()`. Use `query()` for URL values and `body()` for parsed form or JSON values.
+Both return the entire source without a key. All three lookups prefer literal keys over
+dotted paths and preserve explicit nulls. Validate the resulting types in the host.
+
 ## Verify a change
 
 ```sh
