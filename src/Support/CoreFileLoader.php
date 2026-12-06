@@ -69,47 +69,50 @@ final class CoreFileLoader
         return self::resolve($root, $candidates, is_dir(...));
     }
 
-    /**
-     * Build a plugin from the conventional layout of its install path
-     *
-     * Only resources that actually exist are registered, so consumers of
-     * getViewPaths(), getConfigPaths() and friends never see dead paths.
-     *
-     * @param string $package Composer package name
-     * @param string $root    Absolute install path of the package
-     *
-     * @return Plugin The configured, not yet booted plugin
-     */
-    public static function createPlugin(string $package, string $root): Plugin
+    /** @return array<string, string> Relative to the package, including when the build is relocated. */
+    public static function resources(string $root): array
+    {
+        $paths = [
+            'config'    => self::file($root, self::CONFIG_FILES),
+            'sources'   => self::file($root, self::CONFIG_SOURCE_FILES),
+            'routes'    => self::file($root, self::ROUTE_FILES),
+            'views'     => self::directory($root, self::VIEW_PATHS),
+            'functions' => self::file($root, self::FUNCTION_FILES),
+            'helpers'   => self::file($root, self::VIEW_HELPER_FILES),
+            'bootstrap' => self::file($root, self::BOOTSTRAP_FILES),
+        ];
+        $offset = strlen(rtrim($root, '/\\')) + 1;
+
+        return array_map(static fn(string $path): string => substr($path, $offset), array_filter($paths));
+    }
+
+    /** @param array<string, string>|null $resources Null discovers the layout, an empty list declares no files. */
+    public static function createPlugin(string $package, string $root, ?array $resources = null): Plugin
     {
         $plugin = new Plugin($package);
+        $resources ??= self::resources($root);
+        $prefix = rtrim($root, '/\\') . '/';
 
-        if (null !== $config = self::file($root, self::CONFIG_FILES)) {
-            $plugin->addConfigPath($config);
+        if (isset($resources['config'])) {
+            $plugin->addConfigPath($prefix . $resources['config']);
         }
-
-        if (null !== $sources = self::file($root, self::CONFIG_SOURCE_FILES)) {
-            $plugin->addConfigSourceFile($sources);
+        if (isset($resources['sources'])) {
+            $plugin->addConfigSourceFile($prefix . $resources['sources']);
         }
-
-        if (null !== $routes = self::file($root, self::ROUTE_FILES)) {
-            $plugin->addRouteFile($routes);
+        if (isset($resources['routes'])) {
+            $plugin->addRouteFile($prefix . $resources['routes']);
         }
-
-        if (null !== $views = self::directory($root, self::VIEW_PATHS)) {
-            $plugin->addViewPath($views);
+        if (isset($resources['views'])) {
+            $plugin->addViewPath($prefix . $resources['views']);
         }
-
-        if (null !== $functions = self::file($root, self::FUNCTION_FILES)) {
-            $plugin->addFunctionFile($functions);
+        if (isset($resources['functions'])) {
+            $plugin->addFunctionFile($prefix . $resources['functions']);
         }
-
-        if (null !== $viewHelpers = self::file($root, self::VIEW_HELPER_FILES)) {
-            $plugin->addViewHelperFile($viewHelpers);
+        if (isset($resources['helpers'])) {
+            $plugin->addViewHelperFile($prefix . $resources['helpers']);
         }
-
-        if (null !== $bootstrap = self::file($root, self::BOOTSTRAP_FILES)) {
-            $plugin->setBootstrapFile($bootstrap);
+        if (isset($resources['bootstrap'])) {
+            $plugin->setBootstrapFile($prefix . $resources['bootstrap']);
         }
 
         return $plugin;

@@ -13,27 +13,40 @@ use RuntimeException;
 final class PluginBootOrder
 {
     /** @param array<string, string> $paths */
-    public static function fromPaths(array $paths, array $preferred = []): array
+    public static function fromPaths(array $paths, array $preferred = [], array $declarations = []): array
     {
         $manifests = [];
         foreach ($paths as $package => $path) {
-            $file = $path . '/composer.json';
-            if (!is_readable($file)) {
-                throw new RuntimeException(sprintf('Cannot read plugin manifest for "%s": %s', $package, $file));
-            }
-
-            try {
-                $manifest = json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
-            } catch (JsonException $exception) {
-                throw new RuntimeException(sprintf('Invalid plugin manifest for "%s": %s', $package, $file), 0, $exception);
-            }
-            if (!is_array($manifest)) {
-                throw new InvalidArgumentException(sprintf('Plugin manifest for "%s" must be an object.', $package));
-            }
-            $manifests[$package] = $manifest;
+            $manifests[$package] = isset($declarations[$package]['boot'])
+                ? ['extra' => ['naf' => ['boot' => $declarations[$package]['boot']]]]
+                : self::manifest($package, $path);
         }
 
         return self::resolve($manifests, $preferred);
+    }
+
+    public static function declaration(string $package, string $path): array
+    {
+        return self::bootHints($package, self::manifest($package, $path));
+    }
+
+    private static function manifest(string $package, string $path): array
+    {
+        $file = $path . '/composer.json';
+        if (!is_readable($file)) {
+            throw new RuntimeException(sprintf('Cannot read plugin manifest for "%s": %s', $package, $file));
+        }
+
+        try {
+            $manifest = json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException $exception) {
+            throw new RuntimeException(sprintf('Invalid plugin manifest for "%s": %s', $package, $file), 0, $exception);
+        }
+        if (!is_array($manifest)) {
+            throw new InvalidArgumentException(sprintf('Plugin manifest for "%s" must be an object.', $package));
+        }
+
+        return $manifest;
     }
 
     /**
@@ -52,15 +65,7 @@ final class PluginBootOrder
         $ignored      = $dependencies;
 
         foreach ($manifests as $package => $manifest) {
-            $extra = $manifest['extra'] ?? [];
-            $naf   = is_array($extra) ? ($extra['naf'] ?? []) : [];
-            if (!is_array($naf)) {
-                throw new InvalidArgumentException($package . ' extra.naf must be an object.');
-            }
-            $boot = array_key_exists('boot', $naf) ? $naf['boot'] : [];
-            if (!is_array($boot) || array_diff(array_keys($boot), ['before', 'after']) !== []) {
-                throw new InvalidArgumentException(sprintf('%s extra.naf.boot must contain only before/after lists.', $package));
-            }
+            $boot = self::bootHints($package, $manifest);
             foreach ($boot as $relation => $targets) {
                 $source = sprintf('%s extra.naf.boot.%s', $package, $relation);
                 self::validateNames($targets, $source);
@@ -114,6 +119,21 @@ final class PluginBootOrder
         }
 
         return $plan;
+    }
+
+    private static function bootHints(string $package, array $manifest): array
+    {
+        $extra = $manifest['extra'] ?? [];
+        $naf   = is_array($extra) ? ($extra['naf'] ?? []) : [];
+        if (!is_array($naf)) {
+            throw new InvalidArgumentException($package . ' extra.naf must be an object.');
+        }
+        $boot = array_key_exists('boot', $naf) ? $naf['boot'] : [];
+        if (!is_array($boot) || array_diff(array_keys($boot), ['before', 'after']) !== []) {
+            throw new InvalidArgumentException(sprintf('%s extra.naf.boot must contain only before/after lists.', $package));
+        }
+
+        return $boot;
     }
 
     private static function validateNames(mixed $names, string $source): void
