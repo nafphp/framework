@@ -4,12 +4,52 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use Naf\Exceptions\InvalidParameterException;
 use Naf\Support\RequestParameter;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\TestCase;
 
 final class RequestParameterTest extends TestCase
 {
+    public function testTypedReadsPreserveSourceLookupAndDefaults(): void
+    {
+        $input = new RequestParameter((new ServerRequest('POST', '/'))
+            ->withQueryParams(['id' => '00042', 'a.b' => 'literal', 'a' => ['b' => 'other'], 'flag' => 'OFF'])
+            ->withParsedBody(['id' => -1, 'a' => ['b' => 'nested'], 'flag' => true, 'min' => (string) PHP_INT_MIN]));
+        self::assertSame(42, $input->queryInt('id'));
+        self::assertSame(-1, $input->bodyInt('id'));
+        self::assertSame(PHP_INT_MIN, $input->bodyInt('min'));
+        self::assertSame('literal', $input->queryString('a.b'));
+        self::assertSame('nested', $input->bodyString('a.b'));
+        self::assertFalse($input->queryBool('flag', true));
+        self::assertTrue($input->bodyBool('flag'));
+        self::assertSame(7, $input->queryInt('min', 7));
+        self::assertSame('', $input->bodyString('missing'));
+        self::assertFalse($input->queryBool('missing'));
+        self::assertSame('00042', $input->query('id'));
+    }
+
+    public function testInvalidValuesNeverFallBackOrExposeInput(): void
+    {
+        foreach ([
+            'bodyString' => [null, [], 0, false],
+            'queryInt' => ['', '1x', '1.1', '1e2', "1\n", PHP_INT_MAX . '0', true, null, []],
+            'bodyBool' => ['', 'private', 2, 1.0, [], null],
+        ] as $method => $values) {
+            foreach ($values as $value) {
+                $data  = ['key' => $value];
+                $input = new RequestParameter((new ServerRequest('POST', '/'))->withParsedBody($data)->withQueryParams($data));
+                try {
+                    $input->$method('key');
+                    self::fail('Expected invalid parameter');
+                } catch (InvalidParameterException $error) {
+                    self::assertSame(400, $error->getStatusCode());
+                    self::assertStringNotContainsString('private', $error->getMessage());
+                }
+            }
+        }
+    }
+
     public function testSourcesStaySeparateAndCombinedLookupKeepsItsMergeRules(): void
     {
         $query = ['id' => 'url', 'filter' => ['name' => 'Ada'], 5 => 'first'];
