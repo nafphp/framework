@@ -44,23 +44,24 @@ class AutoResolvingContainer implements MutableContainerInterface
      */
     public function get(string $id): mixed
     {
-        // 1. Already instantiated in this decorator?
-        if (array_key_exists($id, $this->instances)) {
-            return $this->instances[$id];
+        if (!array_key_exists($id, $this->instances) && !$this->loadBinding($id)) {
+            throw new ServiceNotFoundException("Service '$id' not found.");
         }
 
-        // 2. Registered in base container?
-        if ($this->container->has($id)) {
-            $service = $this->container->get($id);
+        return $this->instances[$id];
+    }
 
-            // Cache the resolved service
-            $this->instances[$id] = $service;
-
-            return $service;
+    // A missing binding is normal during autowiring. Only cache registered values,
+    // including null, so a later registration can still override an unbound type.
+    private function loadBinding(string $id): bool
+    {
+        if (!$this->container->has($id)) {
+            return false;
         }
 
-        // 3. Not registered → service not found
-        throw new ServiceNotFoundException("Service '$id' not found.");
+        $this->instances[$id] = $this->container->get($id);
+
+        return true;
     }
 
     /**
@@ -228,31 +229,40 @@ class AutoResolvingContainer implements MutableContainerInterface
                 continue;
             }
 
-            // Class type → retrieve from container or auto-resolve
             $dependencyId = $type->getName();
+            $missing      = null;
 
             try {
-                $args[] = $this->get($dependencyId);
+                // Subclasses may implement additional bindings in get().
+                if (static::class !== self::class) {
+                    $args[] = $this->get($dependencyId);
+                    continue;
+                }
+
+                if (array_key_exists($dependencyId, $this->instances) || $this->loadBinding($dependencyId)) {
+                    $args[] = $this->instances[$dependencyId];
+                    continue;
+                }
             } catch (ServiceNotFoundException $e) {
-                // If nullable, use null
-                if ($type->allowsNull()) {
-                    $args[] = null;
-                    continue;
-                }
-
-                // Try auto-resolving if it's a concrete class
-                if ($this->canAutoResolve($dependencyId)) {
-                    $args[] = $this->make($dependencyId);
-                    continue;
-                }
-
-                throw new ServiceNotFoundException(
-                    "Cannot resolve dependency '$dependencyId' for parameter '\${$param->getName()}' in '$context'. "
-                        . "Make sure the service is registered in the container or that it's a concrete class.",
-                    0,
-                    $e,
-                );
+                $missing = $e;
             }
+
+            if ($type->allowsNull()) {
+                $args[] = null;
+                continue;
+            }
+
+            if ($this->canAutoResolve($dependencyId)) {
+                $args[] = $this->make($dependencyId);
+                continue;
+            }
+
+            throw new ServiceNotFoundException(
+                "Cannot resolve dependency '$dependencyId' for parameter '\${$param->getName()}' in '$context'. "
+                    . "Make sure the service is registered in the container or that it's a concrete class.",
+                0,
+                $missing ?? new ServiceNotFoundException("Service '$dependencyId' not found."),
+            );
         }
 
         return $args;

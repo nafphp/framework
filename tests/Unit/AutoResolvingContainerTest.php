@@ -58,6 +58,13 @@ class ConcreteServiceB {
     ) {}
 }
 
+class TwoConsumers
+{
+    public function __construct(public ConcreteServiceB $first, public ConcreteServiceB $second)
+    {
+    }
+}
+
 // Mixed: interface + concrete class dependencies
 class MixedDependencyService {
     public function __construct(
@@ -228,6 +235,73 @@ class AutoResolvingContainerTest extends NafTestCase {
         $this->assertInstanceOf(ConcreteServiceB::class, $service);
         $this->assertInstanceOf(ConcreteServiceA::class, $service->serviceA);
         $this->assertSame('A', $service->serviceA->id);
+    }
+
+    public function testOnlyExplicitlySharedDependenciesAreReused(): void
+    {
+        $pair = $this->container->make(TwoConsumers::class);
+        self::assertNotSame($pair->first->serviceA, $pair->second->serviceA);
+        self::assertFalse($this->container->has(ConcreteServiceA::class));
+
+        $this->container->set(ConcreteServiceA::class, fn() => $this->container->make(ConcreteServiceA::class));
+        $pair   = $this->container->make(TwoConsumers::class);
+        $shared = $pair->first->serviceA;
+        self::assertNotSame($pair->first, $pair->second);
+        self::assertSame($shared, $pair->second->serviceA);
+        self::assertSame($shared, $this->container->get(ConcreteServiceA::class));
+        self::assertNotSame($shared, $this->container->make(ConcreteServiceA::class));
+
+        $explicit = new ConcreteServiceA();
+        self::assertSame($explicit, $this->container->make(ConcreteServiceB::class, [$explicit])->serviceA);
+        $this->container->set(ConcreteServiceA::class, $explicit);
+        self::assertSame($explicit, $this->container->make(ConcreteServiceB::class)->serviceA);
+        $this->container->reset(ConcreteServiceA::class);
+        self::assertNotSame($explicit, $this->container->make(ConcreteServiceB::class)->serviceA);
+    }
+
+    public function testFailedBindingIsNotSilentlyReplacedByAnAutowiredObject(): void
+    {
+        $this->container->set(ConcreteServiceA::class, static fn() => throw new \RuntimeException('factory failed'));
+        try {
+            $this->container->make(ConcreteServiceB::class);
+            self::fail('A registered factory failure must reach the caller.');
+        } catch (ContainerException $e) {
+            self::assertSame('factory failed', $e->getMessage());
+        }
+
+        $this->container->reset(ConcreteServiceA::class);
+        self::assertInstanceOf(ConcreteServiceA::class, $this->container->make(ConcreteServiceB::class)->serviceA);
+    }
+
+    public function testNullableDependencyObservesNullAndLaterRebinding(): void
+    {
+        $this->container->set(LoggerInterface::class, static fn() => null);
+        self::assertNull($this->container->make(ServiceWithNullable::class)->logger);
+        self::assertNull($this->container->get(LoggerInterface::class));
+
+        $logger = new FileLogger();
+        $this->container->set(LoggerInterface::class, $logger);
+        self::assertSame($logger, $this->container->make(ServiceWithNullable::class)->logger);
+    }
+
+    public function testAutowiringPreservesCustomLookupAndMissingDependencyCause(): void
+    {
+        $container = new class ($this->baseContainer) extends AutoResolvingContainer {
+            public function get(string $id): mixed
+            {
+                return $id === LoggerInterface::class ? new ConsoleLogger() : parent::get($id);
+            }
+        };
+        self::assertInstanceOf(ConsoleLogger::class, $container->make(UserService::class)->logger);
+        self::assertInstanceOf(ConcreteServiceA::class, $container->make(ConcreteServiceB::class)->serviceA);
+
+        try {
+            $this->container->make(UserService::class);
+            self::fail('Missing interface must fail.');
+        } catch (ServiceNotFoundException $e) {
+            self::assertInstanceOf(ServiceNotFoundException::class, $e->getPrevious());
+            self::assertSame("Service '" . LoggerInterface::class . "' not found.", $e->getPrevious()->getMessage());
+        }
     }
 
     public function testMakeHandlesMixedDependencies(): void

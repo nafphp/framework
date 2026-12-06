@@ -36,6 +36,33 @@ what it needs is in the documentation. Not sure which packages you need?
 composer require naf/framework
 ```
 
+## Choose which services to share
+
+The default container builds a fresh object for each unregistered concrete dependency.
+To reuse one service across several constructors, register just that class in the host
+bootstrap. The factory runs on first use and still receives autowired dependencies via
+`make()`.
+
+```php
+use App\Services\ReportFormatter;
+use function Naf\app;
+
+$container = app()->container();
+$container->set(ReportFormatter::class, static fn() => $container->make(ReportFormatter::class));
+```
+
+Constructor injection and `get(ReportFormatter::class)` now share the instance.
+A direct `make(ReportFormatter::class)` still builds a fresh one. For eager registration
+of an unbound class, use `make(ReportFormatter::class, singleton: true)`.
+
+The lifetime is the container's. A worker or an app that handles multiple requests can
+keep the instance and its dependencies across users or jobs. Only share services whose
+entire dependency tree is safe for that lifetime. Replacing or removing a binding affects
+future lookups. Objects already injected into other services keep their references.
+
+See [dependency injection](https://nafphp.github.io/docs/dependency-injection/) for
+explicit arguments, interface bindings and custom containers.
+
 ## Prepare plugin declarations with Composer
 
 Add the following entry to the **application** `composer.json`. Composer runs scripts from
