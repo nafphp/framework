@@ -15,6 +15,7 @@ use Naf\Support\CoreFileLoader;
 use Naf\Support\Guard;
 use Naf\Support\Plugin;
 use Naf\Support\PluginBootOrder;
+use Naf\Support\PluginDeclarations;
 use Naf\Support\RequestParameter;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7Server\ServerRequestCreator;
@@ -464,7 +465,8 @@ class App
             }
         }
 
-        $this->pluginBootPlan = PluginBootOrder::fromPaths($paths, $orderedPackages);
+        $declarations         = PluginDeclarations::load($paths);
+        $this->pluginBootPlan = PluginBootOrder::fromPaths($paths, $orderedPackages, $declarations);
 
         // Register every plugin before booting any of them. Booting runs
         // userland code that may call config(), and the Config service caches
@@ -473,7 +475,7 @@ class App
         foreach (array_keys($this->pluginBootPlan) as $package) {
             $path = $paths[$package];
 
-            $plugin = CoreFileLoader::createPlugin($package, $path);
+            $plugin = CoreFileLoader::createPlugin($package, $path, $declarations[$package]['resources'] ?? null);
             $plugin->setVersion($this->resolvePluginVersion($package));
 
             $this->plugins[$package] = $plugin;
