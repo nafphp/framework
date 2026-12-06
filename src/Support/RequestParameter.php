@@ -1,13 +1,17 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Naf\Support;
 
 use Psr\Http\Message\ServerRequestInterface;
+use stdClass;
 
 class RequestParameter
 {
     protected array $data = [];
+    private array $query = [];
+    private array $body = [];
 
     public function __construct(ServerRequestInterface $request)
     {
@@ -16,22 +20,15 @@ class RequestParameter
 
     public function get(string $key, mixed $default = null): mixed
     {
-        if (array_key_exists($key, $this->data)) {
-            return $this->data[$key];
-        }
+        return self::lookup($this->data, $key, $default);
+    }
 
-        $segments = explode('.', $key);
-        $value = $this->data;
+    /** Check the combined input, including keys whose value is null. */
+    public function has(string $key): bool
+    {
+        $missing = new stdClass();
 
-        foreach ($segments as $segment) {
-            if (is_array($value) && array_key_exists($segment, $value)) {
-                $value = $value[$segment];
-            } else {
-                return $default;
-            }
-        }
-
-        return $value;
+        return self::lookup($this->data, $key, $missing) !== $missing;
     }
 
     public function all(): array
@@ -39,29 +36,46 @@ class RequestParameter
         return $this->data;
     }
 
+    /** Read only URL parameters, or return all of them when no key is given. */
+    public function query(?string $key = null, mixed $default = null): mixed
+    {
+        return $key === null ? $this->query : self::lookup($this->query, $key, $default);
+    }
+
+    /** Read only parsed body or JSON values, regardless of the HTTP method. */
+    public function body(?string $key = null, mixed $default = null): mixed
+    {
+        return $key === null ? $this->body : self::lookup($this->body, $key, $default);
+    }
+
     protected function parse(ServerRequestInterface $request): array
     {
-        $input = [];
+        $this->query = $request->getQueryParams();
+        $body        = $request->getParsedBody();
 
-        // 1. Query Params (GET)
-        $input = array_merge($input, $request->getQueryParams());
-
-        // 2. Parsed Body (POST, PUT, PATCH, DELETE with form data)
-        $body = $request->getParsedBody();
-        if (is_array($body)) {
-            $input = array_merge($input, $body);
-        }
-
-        // 3. JSON Body
         if (empty($body) && str_contains($request->getHeaderLine('Content-Type'), 'application/json')) {
-            $raw = (string) $request->getBody();
-            $json = json_decode($raw, true);
-            if (is_array($json)) {
-                $input = array_merge($input, $json);
-            }
+            $body = json_decode((string) $request->getBody(), true);
+        }
+        $this->body = is_array($body) ? $body : [];
+
+        // Keep the original top-level merge, including numeric key reindexing.
+        return array_merge($this->query, $this->body);
+    }
+
+    private static function lookup(array $values, string $key, mixed $default): mixed
+    {
+        if (array_key_exists($key, $values)) {
+            return $values[$key];
         }
 
-        return $input;
+        $value = $values;
+        foreach (explode('.', $key) as $segment) {
+            if (!is_array($value) || !array_key_exists($segment, $value)) {
+                return $default;
+            }
+            $value = $value[$segment];
+        }
+
+        return $value;
     }
 }
-

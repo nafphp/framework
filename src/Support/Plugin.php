@@ -22,6 +22,11 @@ class Plugin
         $this->name = $name;
     }
 
+    public function getName(): string
+    {
+        return $this->name;
+    }
+
     public function addConfigPath(string $path): void
     {
         $this->configPaths[] = $path;
@@ -183,7 +188,7 @@ class Plugin
 
     private static function parseVersionConstraint(string $constraint): array
     {
-        if (preg_match('/^(>=|<=|>|<|=)?\s*(.+)$/', trim($constraint), $matches)) {
+        if (preg_match('/^(>=|<=|!=|==|>|<|=)?\s*(.+)$/', trim($constraint), $matches)) {
             $operator = $matches[1] ?: '==';
             $version = self::normalizeVersion($matches[2]);
 

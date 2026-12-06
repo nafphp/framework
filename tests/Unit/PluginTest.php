@@ -11,6 +11,8 @@ class PluginTest extends NafTestCase
     {
         $plugin = new Plugin('test/package');
 
+        $this->assertSame('test/package', $plugin->getName());
+
         $plugin->addConfigPath('/path/to/config.php');
         $plugin->addViewPath('/path/to/views');
         $plugin->addRouteFile('/path/to/routes.php');
@@ -22,6 +24,17 @@ class PluginTest extends NafTestCase
         $this->assertSame(['/path/to/routes.php'], $plugin->getRouteFiles());
         $this->assertSame(['/path/to/functions.php'], $plugin->getFunctionsFiles());
         $this->assertSame(['/path/to/view_helpers.php'], $plugin->getViewHelpersFiles());
+    }
+
+    public function testExplicitEqualityAndExclusionConstraints(): void
+    {
+        $plugin = new Plugin('test/package');
+        $plugin->setVersion('1.2.3');
+
+        self::assertTrue($plugin->satisfiesVersionConstraint('== 1.2.3'));
+        self::assertFalse($plugin->satisfiesVersionConstraint('==1.2.4'));
+        self::assertTrue($plugin->satisfiesVersionConstraint('!=1.2.4'));
+        self::assertFalse($plugin->satisfiesVersionConstraint('!= 1.2.3'));
     }
 
     public function testPluginReportsWhetherItHasBooted()

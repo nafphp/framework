@@ -25,6 +25,8 @@ use Tests\NafTestCase;
 use Throwable;
 use TypeError;
 
+use function Naf\param;
+
 final class HttpContractsTest extends NafTestCase
 {
     private App $application;
@@ -49,17 +51,20 @@ final class HttpContractsTest extends NafTestCase
     {
         $route = $this->application->container()->get(Route::class);
         $route->add('GET', '/users/{id}', static fn(string $id) => \Naf\json([
-            'id' => $id, 'query' => \Naf\param()->get('filter'),
+            'id' => $id, 'query' => param()->get('filter'),
         ]), 'users.show');
 
         $first    = (new ServerRequest('GET', '/users/42'))->withQueryParams(['filter' => 'first']);
         $response = $this->application->handle($first);
         self::assertSame(['id' => '42', 'query' => 'first'], json_decode((string) $response->getBody(), true));
+        self::assertSame('first', param()->query('filter'));
+        self::assertSame([], param()->body());
         self::assertSame('users.show', $route->current());
 
         $second   = (new ServerRequest('GET', '/users/7'))->withQueryParams(['filter' => 'second']);
         $response = $this->application->handle($second);
         self::assertSame(['id' => '7', 'query' => 'second'], json_decode((string) $response->getBody(), true));
+        self::assertSame(['filter' => 'second'], param()->query());
         self::assertSame($second, $this->application->container()->get(ServerRequestInterface::class));
 
         self::assertSame(404, $this->application->handle(new ServerRequest('GET', '/missing'))->getStatusCode());

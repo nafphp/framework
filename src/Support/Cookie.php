@@ -9,13 +9,13 @@ class Cookie
 
     public function __construct(
         private readonly string $name,
-        private readonly string $value,
-        private readonly int    $expire,
-        private readonly string $path,
-        private readonly string $domain,
-        private readonly bool   $secure,
-        private readonly bool   $httponly,
-        private readonly string $samesite,
+        private readonly string $value = '',
+        private readonly int    $expire = 0,
+        private readonly string $path = '/',
+        private readonly string $domain = '',
+        private readonly bool   $secure = false,
+        private readonly bool   $httponly = true,
+        private readonly string $samesite = 'Lax',
     ) {
     }
 
